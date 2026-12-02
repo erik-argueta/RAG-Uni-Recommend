@@ -4,15 +4,12 @@ Notes for the web-scraping portion
 https://fullerton.catalog.acalog.com/content.php?catoid=101&navoid=15150
 
 ## To Run
-Since you can only run the scraper from its directory, remember to go up a directory first.  
-The scraper goes through the entire directory of HTML's.  
-
+You can find the output in: `data/raw/degree_programs.json`
 ``` bash
-uv run scrapy crawl degree_programs \
--a input_dir="../docs/degree_html/CSUF" \
--a university="CSU Fullerton" \
--O ../data/raw/csuf_bs_degrees.json
+uv run scrapy crawl degree_programs
 ```
+
+
 
 ## Degree Program Structure Difference
 This is looking strictly at Bachelor degrees in stem, without concentration.  
@@ -57,3 +54,10 @@ Prerequisite
  ## Solution
  Manually print the STEM degrees as a pdf or save as an html file and run the spider on that batch.  
 
+
+# Conflict (2)
+* When including Cal Poly Pomona's academic catalog, there was a difference in the structure of the webpage; this led to a difference in parsing techniques.  
+
+## Solution
+Utilize catalog-specific parsers that produce a shared record format.  
+Pages that use a different catalog system will have its own parser while still producing the same JSON schema.
