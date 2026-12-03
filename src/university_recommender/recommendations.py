@@ -78,11 +78,10 @@ class Citation:
     source_url: Optional[str]
 
     def render(self) -> str:
-        source = f"Catalog record ({self.chunk_id})"
-        if self.source_url:
-            source += f" — {self.source_url}"
-        else:
-            source = f"Local catalog record ({self.chunk_id})"
+        source = (
+            f"Catalog record ({self.chunk_id}) — {self.source_url}"
+            if self.source_url else f"Local catalog record ({self.chunk_id})"
+        )
         return (
             f"[{self.evidence_id}] {self.university}, {self.title}, "
             f"{self.catalog_year}. {source}"
@@ -133,18 +132,16 @@ def build_queries(preferences: StudentPreferences) -> tuple[SearchQuery, ...]:
             terms.append(f"{label}: {', '.join(cleaned)}")
 
     campuses = {}
-    for value in preferences.universities:
-        university = " ".join(value.split())
-        if university:
-            campus = CAMPUS_ALIASES.get(university.casefold(), university)
+    for name in preferences.universities:
+        name = " ".join(name.split())
+        if name:
+            campus = CAMPUS_ALIASES.get(name.casefold(), name)
             campuses.setdefault(campus.casefold(), campus)
     if not campuses:
         raise ValueError("Select at least one university.")
 
-    return tuple(
-        SearchQuery(text=f"{campus}. {'. '.join(terms)}", university=campus, major=major)
-        for campus in campuses.values()
-    )
+    query_text = ". ".join(terms)
+    return tuple(SearchQuery(f"{campus}. {query_text}", campus, major) for campus in campuses.values())
 
 
 class FixtureRetriever:
@@ -157,28 +154,23 @@ class FixtureRetriever:
             for record in records:
                 if record["record_type"] != "degree_program" or record["major"] != "Computer Science":
                     continue
-                fields = {
-                    key: record[key]
-                    for key in (
-                        "university", "major", "degree", "catalog_year", "total_units",
-                        "concentrations", "core_courses", "elective_courses",
-                    )
-                }
+                # Pass catalog values through unchanged, including unknown unit totals.
+                excerpt_fields = (
+                    "university", "major", "degree", "catalog_year", "total_units",
+                    "concentrations", "core_courses", "elective_courses",
+                )
+                metadata_fields = ("university", "major", "catalog_year", "record_type", "source_url")
                 hit = CatalogHit(
                     chunk_id=record["id"],
-                    text=json.dumps(fields, ensure_ascii=False),
-                    metadata={
-                        key: record[key]
-                        for key in ("university", "major", "catalog_year", "record_type", "source_url")
-                    },
+                    text=json.dumps({key: record[key] for key in excerpt_fields}, ensure_ascii=False),
+                    metadata={key: record[key] for key in metadata_fields},
                 )
                 self._hits.setdefault(record["university"], []).append(hit)
 
     def search(self, query: SearchQuery) -> Sequence[CatalogHit]:
-        return tuple(
-            hit for hit in self._hits.get(query.university, ())
-            if str(hit.metadata["major"]).casefold() == query.major.casefold()
-        )
+        if query.major.casefold() != "computer science":
+            return ()
+        return tuple(self._hits.get(query.university, ()))
 
 
 class NRPClient:
@@ -235,16 +227,15 @@ class NRPClient:
 
 def _citation(evidence_id: str, hit: CatalogHit) -> Citation:
     metadata = hit.metadata
-    source_url = metadata.get("source_url")
-    if isinstance(source_url, str):
+    raw_url = metadata.get("source_url")
+    source_url = None
+    if isinstance(raw_url, str):
         try:
-            parsed = urlsplit(source_url)
-            if parsed.scheme not in ("http", "https") or not parsed.hostname:
-                source_url = None
+            parsed = urlsplit(raw_url)
+            if parsed.scheme in ("http", "https") and parsed.hostname:
+                source_url = raw_url
         except ValueError:
-            source_url = None
-    else:
-        source_url = None
+            pass
     return Citation(
         evidence_id=evidence_id,
         chunk_id=hit.chunk_id,
@@ -263,7 +254,9 @@ def _plain_text(value: object) -> str:
     return value.strip()
 
 
-def _parse_findings(response: str, citations: Mapping[str, Citation]) -> Recommendation:
+def _parse_findings(
+    response: str, citations: Mapping[str, Citation], retrieval_limitations: list[str]
+) -> Recommendation:
     # Accept a JSON code fence as well as bare JSON.
     response = response.strip()
     fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", response, re.DOTALL | re.IGNORECASE)
@@ -291,7 +284,8 @@ def _parse_findings(response: str, citations: Mapping[str, Citation]) -> Recomme
     limitation = _plain_text(payload.get("limitations", ""))
     if not findings and not limitation:
         raise InvalidModelResponse("The model returned no findings or explanation.")
-    return Recommendation(tuple(findings), (limitation,) if limitation else ())
+    limitations = (*retrieval_limitations, limitation) if limitation else tuple(retrieval_limitations)
+    return Recommendation(tuple(findings), limitations)
 
 
 def recommend(
@@ -299,21 +293,29 @@ def recommend(
 ) -> Recommendation:
     """Retrieve per campus, then generate and validate an evidence-linked answer."""
     queries = build_queries(preferences)
-    evidence = {}
+    hits_by_id = {}
     limitations = []
+    # Search each campus separately so both schools get a chance to supply evidence.
     for query in queries:
         hits = [hit for hit in retriever.search(query) if hit.metadata.get("university") == query.university]
         if not hits:
             limitations.append(f"No catalog evidence was retrieved for {query.major} at {query.university}.")
         for hit in hits:
-            evidence.setdefault(hit.chunk_id, hit)
+            hits_by_id.setdefault(hit.chunk_id, hit)
 
-    if not evidence:
+    if not hits_by_id:
         return Recommendation((), tuple(limitations))
 
-    labeled_hits = {f"E{index}": hit for index, hit in enumerate(evidence.values(), 1)}
-    citations = {key: _citation(key, hit) for key, hit in labeled_hits.items()}
-    prompt = json.dumps({
+    # Give the model short evidence IDs and keep the actual citation details in Python.
+    citations = {}
+    evidence = []
+    for index, hit in enumerate(hits_by_id.values(), 1):
+        evidence_id = f"E{index}"
+        citation = _citation(evidence_id, hit)
+        citations[evidence_id] = citation
+        evidence.append({"id": evidence_id, "university": citation.university, "catalog_excerpt": hit.text})
+
+    context = {
         "student_preferences": {
             "interests": preferences.interests,
             "academic_goals": preferences.academic_goals,
@@ -321,10 +323,7 @@ def recommend(
             "universities": [query.university for query in queries],
         },
         "retrieval_limitations": limitations,
-        "evidence": [
-            {"id": key, "university": hit.metadata["university"], "catalog_excerpt": hit.text}
-            for key, hit in labeled_hits.items()
-        ],
-    }, ensure_ascii=False)
-    generated = _parse_findings(llm.complete(system=SYSTEM_PROMPT, user=prompt), citations)
-    return Recommendation(generated.findings, (*limitations, *generated.limitations))
+        "evidence": evidence,
+    }
+    response = llm.complete(system=SYSTEM_PROMPT, user=json.dumps(context, ensure_ascii=False))
+    return _parse_findings(response, citations, limitations)

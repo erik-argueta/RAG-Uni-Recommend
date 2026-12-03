@@ -23,25 +23,10 @@ PREFERENCES = StudentPreferences(
 )
 
 EXAMPLE_FINDINGS = [
-    {
-        "text": (
-            "CSUF lists an Artificial Intelligence and Machine Learning concentration "
-            "and courses such as CPSC 481 Artificial Intelligence and CPSC 483 "
-            "Introduction to Machine Learning."
-        ),
-        "evidence_ids": ["E1"],
-    },
-    {
-        "text": (
-            "CSULB lists CECS 451 Artificial Intelligence, CECS 457 Applied Machine "
-            "Learning, and CECS 458 Deep Learning."
-        ),
-        "evidence_ids": ["E2"],
-    },
-    {"text": "The CSUF record reports 120 total units.", "evidence_ids": ["E1"]},
+    {"text": "CSUF lists CPSC 481 Artificial Intelligence and reports 120 units.", "evidence_ids": ["E1"]},
+    {"text": "CSULB lists CECS 457 Applied Machine Learning.", "evidence_ids": ["E2"]},
 ]
 EXAMPLE_LIMITATION = "The CSULB record does not list a total, so a credit-load comparison is unavailable."
-
 
 
 class FakeLLM:
@@ -55,17 +40,10 @@ class FakeLLM:
         return json.dumps({"findings": self.findings, "limitations": self.limitations})
 
 
-class RecordingRetriever:
-    def __init__(self):
-        self.fixture = FixtureRetriever(DATA_DIR)
-        self.calls = []
-
-    def search(self, query):
-        self.calls.append(query)
-        return self.fixture.search(query)
-
-
 class RecommendationTests(unittest.TestCase):
+    def setUp(self):
+        self.retriever = FixtureRetriever(DATA_DIR)
+
     def test_queries_normalize_campuses_and_include_preferences(self):
         preferences = StudentPreferences(
             ("  Artificial intelligence ",), (" Build   useful models ",),
@@ -81,25 +59,27 @@ class RecommendationTests(unittest.TestCase):
         self.assertEqual(queries, build_queries(preferences))
 
     def test_retrieves_both_campuses_and_renders_local_citations(self):
-        retriever = RecordingRetriever()
         llm = FakeLLM(limitations=EXAMPLE_LIMITATION)
-        result = recommend(PREFERENCES, retriever, llm)
+        with patch.object(self.retriever, "search", wraps=self.retriever.search) as search:
+            result = recommend(PREFERENCES, self.retriever, llm)
 
-        self.assertEqual(tuple(retriever.calls), build_queries(PREFERENCES))
+        self.assertEqual(tuple(call.args[0] for call in search.call_args_list), build_queries(PREFERENCES))
         excerpts = llm.calls[0]["evidence"]
         self.assertEqual([item["university"] for item in excerpts], ["CSU Fullerton", "CSU Long Beach"])
+        self.assertEqual(json.loads(excerpts[0]["catalog_excerpt"])["total_units"], 120)
         self.assertIsNone(json.loads(excerpts[1]["catalog_excerpt"])["total_units"])
         self.assertEqual(result.findings[0].citations[0].chunk_id, "csu-fullerton-bs-computer-science-2026-2027")
         self.assertEqual(result.findings[1].citations[0].chunk_id, "csu-long-beach-bs-computer-science-2026-2027")
-        self.assertIn("CSU Long Beach, Computer Science, 2026-2027", result.render())
-        self.assertIn("Local catalog record", result.render())
-        self.assertIn(EXAMPLE_LIMITATION, result.render())
-        self.assertNotIn("https://", result.render())
+        rendered = result.render()
+        self.assertIn("CSU Long Beach, Computer Science, 2026-2027", rendered)
+        self.assertIn("Local catalog record", rendered)
+        self.assertIn(EXAMPLE_LIMITATION, rendered)
+        self.assertNotIn("https://", rendered)
 
     def test_unknown_citation_is_rejected(self):
         llm = FakeLLM([{"text": "Unsupported claim.", "evidence_ids": ["E9"]}])
         with self.assertRaisesRegex(InvalidModelResponse, "unknown evidence ID"):
-            recommend(PREFERENCES, FixtureRetriever(DATA_DIR), llm)
+            recommend(PREFERENCES, self.retriever, llm)
 
     def test_uncited_claim_and_model_link_are_rejected(self):
         for finding in (
@@ -108,12 +88,12 @@ class RecommendationTests(unittest.TestCase):
         ):
             with self.subTest(finding=finding):
                 with self.assertRaises(InvalidModelResponse):
-                    recommend(PREFERENCES, FixtureRetriever(DATA_DIR), FakeLLM([finding]))
+                    recommend(PREFERENCES, self.retriever, FakeLLM([finding]))
 
     def test_partial_evidence_names_the_missing_campus(self):
         preferences = StudentPreferences((), (), "Computer Science", ("CSUF", "UCLA"))
         llm = FakeLLM(EXAMPLE_FINDINGS[:1])
-        result = recommend(preferences, FixtureRetriever(DATA_DIR), llm)
+        result = recommend(preferences, self.retriever, llm)
         self.assertEqual(len(result.findings), 1)
         self.assertEqual(len(llm.calls[0]["evidence"]), 1)
         self.assertIn("No catalog evidence was retrieved for Computer Science at UCLA.", result.limitations)
@@ -122,7 +102,7 @@ class RecommendationTests(unittest.TestCase):
     def test_no_evidence_skips_the_model(self):
         preferences = StudentPreferences((), (), "Physics", ("CSUF", "CSULB"))
         llm = FakeLLM()
-        result = recommend(preferences, FixtureRetriever(DATA_DIR), llm)
+        result = recommend(preferences, self.retriever, llm)
         self.assertFalse(llm.calls)
         self.assertFalse(result.findings)
         self.assertEqual(len(result.limitations), 2)
