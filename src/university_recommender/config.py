@@ -1,17 +1,21 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
-
 ROOT_DIR = Path(__file__).resolve().parents[2]
+DEFAULT_NRP_BASE_URL = "https://ellm.nrp-nautilus.io/v1"
+load_dotenv(ROOT_DIR / ".env", override=False)
+
+
+def get_nrp_base_url() -> str:
+    return os.getenv("NRP_BASE_URL", "").strip().rstrip("/") or DEFAULT_NRP_BASE_URL
 
 @dataclass(frozen=True)
 
 class Settings:
-    nrp_api_key: str = os.getenv("NRP_API_KEY", "")
-    nrp_base_url: str = os.getenv("https://ellm.nrp-nautilus.io/v1")
+    nrp_api_key: str = field(default_factory=lambda: os.getenv("NRP_API_KEY", ""), repr=False)
+    nrp_base_url: str = field(default_factory=get_nrp_base_url)
     llm_model: str = os.getenv("NRP_LLM_MODEL", "gpt-oss")
     embeddings_model: str = os.getenv("NRP_EMBEDDING_MODEL", "embed-mistral")
 
