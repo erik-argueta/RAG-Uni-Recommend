@@ -35,6 +35,7 @@ pycares==5.2.1
 pycparser==3.12
 pydispatcher==2.0.7
 pyopenssl==26.4.0
+python-dotenv==1.2.4
 queuelib==1.10.0
 requests==2.34.2
 requests-file==3.0.1
