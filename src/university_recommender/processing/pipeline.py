@@ -19,7 +19,7 @@ def load_and_process_directory(data_dir: Path) -> list[DocumentChunk]:
             record_chunks = chunk_record(cleaned)
 
             for chunk in record_chunks:
-                if chunk.chink_id in seen_ids:
+                if chunk.chunk_id in seen_ids:
                     raise ValueError(f"Duplicate chunk_id '{chunk.chunk_id}' found in {json_file.name}")
 
                 seen_ids.add(chunk.chunk_id)
