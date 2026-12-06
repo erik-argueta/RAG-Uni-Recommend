@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 
 MAX_DEGRERE_TEXT_CHARS = 1500
@@ -24,6 +25,16 @@ Every chunk carries three distinct payloads that map directly to ChromaDB's coll
 
 """
 
+def _slugify(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.strip().lower().strip("-"))
+
+def _ensure_university_prefixed_id(record:dict)-> str:
+    raw_id = str(record["id"]).strip()
+    uni_slug = _slugify(str(record["university"]))
+    if not raw_id.lower().startswith(uni_slug):
+        return f"{uni_slug}-{raw_id}"
+    return raw_id
+
 
 def _format_list(items: list[str] | None, fallback: str = "None") -> str:
     if not items:
@@ -46,6 +57,7 @@ string for catalog citations without craashing ChromaDB
 def chunk_course_record(record: dict) -> list[DocumentChunk]:
     prereq_str = _format_list(record.get("prerequisites"), fallback="None")
     source_url = record.get("source_url") or "local_html_catalog"
+    chunk_id = _ensure_university_prefixed_id(record)
 
     text = (
         f"University: {record['university']} | Department: {record['department']}\n"
@@ -69,7 +81,7 @@ def chunk_course_record(record: dict) -> list[DocumentChunk]:
 
     return [
         DocumentChunk(
-            chunk_id = str(record["id"]),
+            chunk_id = chunk_id,
             text = text,
             metadata = metadata
         )
@@ -90,6 +102,7 @@ def chunk_degree_record(record: dict) -> list[DocumentChunk]:
     elective_str = _format_list(record.get("elective_courses"), fallback = "None listed")
     concentration_str = _format_list(record.get("concentrations"), fallback = "General")
     source_url = record.get("source_url") or "local_html_catalog"
+    base_id = _ensure_university_prefixed_id(record)
 
     header = (
         f"University: {record['university']} | Program: {record['major']} ({record['degree']})\n"
@@ -123,20 +136,20 @@ def chunk_degree_record(record: dict) -> list[DocumentChunk]:
     if len(full_text) <= MAX_DEGRERE_TEXT_CHARS:
         return [
             DocumentChunk(
-                chunk_id = str(record["id"]),
+                chunk_id = base_id,
                 text = full_text,
-                metadata = base_metadata
+                metadata = {**base_metadata, "section": "full_program"},
             )
         ]
     # OTherwise, split the degree program into multiple chunks based on core and elective courses
     return [
         DocumentChunk(
-            chunk_id = f"{record['id']}-core",
+            chunk_id = f"{base_id}-core",
             text = f"{header}\nCore Courses: {core_str}",
             metadata = {**base_metadata, "section": "core_courses"},
         ),
         DocumentChunk(
-            chunk_id = f"{record['id']}-electives",
+            chunk_id = f"{base_id}-electives",
             text = f"{header}\nElective Courses: {elective_str}",
             metadata = {**base_metadata, "section": "elective_courses"},
         )

@@ -1,0 +1,83 @@
+from pathlib import Path
+import chromadb
+from chromadb.api.models.Collection import Collection
+from openai import OpenAI
+
+from university_recommender.config import settings
+from university_recommender.processing.chunker import DocumentChunk
+from university_recommender.processing.pipeline import load_and_process_directory
+
+def get_openai_client() -> OpenAI:
+    settings.validate()
+    return OpenAI(
+        api_key=settings.nrp_api_key,
+        base_url=settings.nrp_base_url,
+        )
+
+def get_chroma_collection(
+        chroma_dir: Path | None = None,
+        collection_name: str | None = None,
+) -> Collection:
+    persist_path = chroma_dir or settings.chroma_dir
+    persist_path.mkdir(parents=True, exist_ok=True)
+
+    client = chromadb.PersistentClient(path=str(persist_path))
+    return client.get_or_create_collection(
+        name=collection_name or settings.chroma_collection_name,
+        metadata={"hnsw:space": "cosine"},
+    )
+
+def embed_texts(
+        texts: list[str],
+        client: OpenAI | None = None,
+        batch_size: int = 32,
+) -> list[list[float]]:
+    if not texts:
+        return[]
+
+    openai_client = client or get_openai_client()
+    all_embeddings: list[list[float]] = []
+
+    for start in range(0, len(texts), batch_size):
+        batch = texts[start : start + batch_size]
+        response = openai_client.embeddings.create(
+            model=settings.embeddings_model,
+            input=batch,
+        )
+        #sort by index to ensure the order of embeddings matches the order of input texts
+        sorted_data = sorted(response.data, key=lambda item: item.index)
+        all_embeddings.extend([item.embedding for item in sorted_data])
+
+    return all_embeddings
+
+def upsert_chunks(
+        chunks: list[DocumentChunk],
+        collection: Collection | None = None,
+        client: OpenAI | None = None,
+        batch_size: int = 32,
+) -> None:
+    if not chunks:
+        return 0
+
+    target_collection = collection or get_chroma_collection()
+    openai_client = client or get_openai_client()
+
+    for start in range(0, len(chunks), batch_size):
+        batch = chunks[start : start + batch_size]
+        ids = [chunk.chunk_id for chunk in batch]
+        documents = [chunk.text for chunk in batch]
+        metadatas = [chunk.metadata for chunk in batch]
+        embeddings = embed_texts(documents, client=openai_client, batch_size=batch_size)
+
+        target_collection.upsert(
+            ids=ids,
+            embeddings=embeddings,
+            documents=documents,
+            metadatas=metadatas,
+        )
+    return len(chunks)
+
+def index_directory(data_dir: Path | None = None) -> int:
+    source_dir = data_dir or settings.data_raw_dir
+    chunks = load_and_process_directory(source_dir)
+    return upsert_chunks(chunks)
