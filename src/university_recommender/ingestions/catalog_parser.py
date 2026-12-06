@@ -61,7 +61,7 @@ def parse_raw_catalog_json(
                     "major": major,
                     "degree_name": degree,
                     "catalog_year": year,
-                    "total_units": int(item.get("total_units", 120)),
+                    "total_units": int(item.get("total_units") or 120),
                     "core_courses": item.get("core_courses") or [],
                     "elective_courses": item.get("elective_courses") or [],
                     "concentrations": item.get("concentrations") or [],
