@@ -1,6 +1,6 @@
 from university_recommender.config import settings
 from university_recommender.ingestions.base import save_records
-from university_recommender.ingestions.csuf import parse_csuf_courses, parse_csuf_degrees
+from university_recommender.ingestions.catalog_parser import parse_csuf_courses, parse_csuf_degrees
 
 
 def run_ingestion() -> None:
