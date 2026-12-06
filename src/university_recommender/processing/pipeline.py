@@ -3,7 +3,7 @@ from pathlib import Path
 from university_recommender.processing.cleaner import normalize_record
 from university_recommender.processing.chunker import DocumentChunk, chunk_record
 
-def load_and_process_directory(data_dir: Path) -> lsit[DocumentChunk]:
+def load_and_process_directory(data_dir: Path) -> list[DocumentChunk]:
     if not data_dir.exists():
         raise FileNotFoundError(f"Data directory not found: {data_dir}")
 
