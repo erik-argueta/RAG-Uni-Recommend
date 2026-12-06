@@ -20,7 +20,7 @@ def main():
     )
     args = parser.parse_args()
 
-    target_dir = settings.sample_data_dir if args.sample else settings.processed_data_dir
+    target_dir = settings.sample_data_dir if args.sample else settings.data_processed_dir
     count = index_directory(target_dir)
     collection = get_chroma_collection()
 
