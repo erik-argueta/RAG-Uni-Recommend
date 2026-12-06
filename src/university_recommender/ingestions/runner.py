@@ -1,0 +1,13 @@
+from university_recommender.config import settings
+from university_recommender.ingestions.base import save_records
+from university_recommender.ingestions.csuf import parse_csuf_courses, parse_csuf_degrees
+
+
+def run_ingestion() -> None:
+    csuf_raw = settings.data_raw_dir / "csuf"
+    all_records: list[dict] = []
+
+    all_records.extend(parse_csuf_courses(csuf_raw / "csuf_courses.json"))
+    all_records.extend(parse_csuf_degrees(csuf_raw / "csuf_degrees.json"))
+
+    save_records(all_records, settings.data_processed_dir / "csuf_records.json")
