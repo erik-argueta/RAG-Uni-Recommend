@@ -43,7 +43,7 @@ def parse_raw_catalog_json(
                     "description": str(item.get("description") or "").strip(),
                     "prerequisites": prereqs,
                     "catalog_year": year,
-                    "source_url": str(item.get("source_url") or default_source_url).strip(), #need to add json file location 
+                    "source_url": str(item.get("source_url") or f"local://{json_path.name}").strip(), 
                 }
             )
         else:
@@ -65,7 +65,7 @@ def parse_raw_catalog_json(
                     "core_courses": item.get("core_courses") or [],
                     "elective_courses": item.get("elective_courses") or [],
                     "concentrations": item.get("concentrations") or [],
-                    "source_url": str(item.get("source_url") or default_source_url).strip(), #need to add json file location
+                    "source_url": str(item.get("source_url") or f"local://{json_path.name}").strip(),
                 }
             )
     return records
