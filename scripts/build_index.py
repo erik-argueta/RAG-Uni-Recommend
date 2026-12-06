@@ -12,7 +12,7 @@ from university_recommender.config import settings
 from university_recommender.embeddings import get_chroma_collection, index_directory
 
 def main():
-    parser = argparse.ArgumenParser(description="Build ChromaDB index from catalog JSONs")
+    parser = argparse.ArgumentParser(description="Build ChromaDB index from catalog JSONs")
     parser.add_argument(
         "--sample",
         action="store_true",
