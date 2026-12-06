@@ -7,7 +7,12 @@ def run_ingestion() -> None:
     csuf_raw = settings.data_raw_dir / "csuf"
     all_records: list[dict] = []
 
-    all_records.extend(parse_csuf_courses(csuf_raw / "csuf_courses.json"))
-    all_records.extend(parse_csuf_degrees(csuf_raw / "csuf_degrees.json"))
+    courses_file = csuf_raw / "csuf_courses.json"
+    degrees_file = csuf_raw / "csuf_degrees.json"
 
-    save_records(all_records, settings.data_processed_dir / "csuf_records.json")
+    if courses_file.exists():
+        all_records.extend(parse_csuf_courses(courses_file))
+    if degrees_file.exists():
+        all_records.extend(parse_csuf_degrees(degrees_file))
+
+    save_records(all_records, settings.data_processed_dir / "catalog_records.json")
