@@ -2,6 +2,17 @@ import html
 import re
 from typing import Any
 
+UNIVRESITY_ALIASES = {
+    "csuf": "California State University, Fullerton",
+    "cal state fullerton": "California State University, Fullerton",
+    "california state university fullerton": "California State University, Fullerton",
+    "cal poly pomona": "California State Polytechnic University, Pomona",
+    "california state polytechnic university pomona": "California State Polytechnic University, Pomona",
+    "CPP": "California State Polytechnic University, Pomona",
+    "cpp": "California State Polytechnic University, Pomona",
+}
+
+
 def clean_text(value: Any) -> str:
     # Decode HTML, strip leftover tags, and collapse whitespace
     if value is None:
@@ -13,6 +24,11 @@ def clean_text(value: Any) -> str:
     text = re.sub(r"\s+", " ", text)
     return text.strip()
 
+def normalize_university_name(name: Any) -> str:
+    # Map common abbreviations and variations to a standardized university name
+    cleaned = clean_text(name)
+    key = re.sub(r"[^a-z0-9\s]", "", cleaned.lower()).strip()
+    return UNIVRESITY_ALIASES.get(key, cleaned)
 
 def normalize_course_code(code: Any) -> str:
     # Standarize course codes like 'cs 101' or 'CS-101' into 'CS 101'
@@ -45,6 +61,8 @@ def clean_string_list(items: Any, *, as_course_codes: bool = False) -> list[str]
 
 def parse_units(value: Any, default: int = 0) -> int:
     # Safely extract an integer unit count from int, float or strings liek '3 units'
+    if isinstance(value, bool):
+        return default
     if isinstance(value, int):
         return value
     if isinstance(value, float):
@@ -67,7 +85,7 @@ def normalize_course_record(record: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": clean_text(record["id"]),
         "record_type": "course",
-        "university": clean_text(record["university"]),
+        "university": normalize_university_name(record["university"]),
         "department": clean_text(record.get("department")) or "STEM",
         "course_code": course_code,
         "course_title": course_title,
@@ -90,7 +108,7 @@ def normalize_degree_record(record: dict[str ,Any]) -> dict[str, Any]:
     return {
         "id": clean_text(record["id"]),
         "record_type": "degree_program",
-        "university": clean_text(record["university"]),
+        "university": normalize_university_name(record["university"]),
         "major": major,
         "degree": clean_text(record.get("degree")) or "Bachelor of Science",
         "catalog_year": clean_text(record.get("catalog_year")) or "2026-2027",
@@ -102,12 +120,12 @@ def normalize_degree_record(record: dict[str ,Any]) -> dict[str, Any]:
     }
 
 def normalize_record(record: dict[str, Any]) -> dict[str, Any]:
-    # Entry point to validate and normalize any supported catalof record
+    # Entry point to validate and normalize any supported catalog record
     if not isinstance(record, dict):
         raise ValueError("Expected record to be a dictionary.")
 
     record_id = clean_text(record.get("id"))
-    university = clean_text(record.get("university"))
+    university = normalize_university_name(record["university"])
     record_type = clean_text(record.get("record_type"))
 
     if not record_id:
