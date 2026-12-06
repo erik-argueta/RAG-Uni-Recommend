@@ -93,7 +93,7 @@ def normalize_degree_record(record: dict[str ,Any]) -> dict[str, Any]:
         "university": clean_text(record["university"]),
         "major": major,
         "degree": clean_text(record.get("degree")) or "Bachelor of Science",
-        "catalog_year": clean_text(record.get("caatlog_year")) or "2026-2027",
+        "catalog_year": clean_text(record.get("catalog_year")) or "2026-2027",
         "total_units": parse_units(record.get("total_units"), default=120),
         "core_courses": clean_string_list(record.get("core_courses"), as_course_codes=True),
         "elective_courses": clean_string_list(record.get("elective_courses"), as_course_codes=True),
