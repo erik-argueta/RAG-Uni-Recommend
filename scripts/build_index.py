@@ -8,13 +8,10 @@ uv run python scripts/build_index.py --sample
 """
 
 import argparse
-from dotenv import load_dotenv
 from university_recommender.config import settings
 from university_recommender.embeddings import get_chroma_collection, index_directory
 
 def main():
-
-    load_dotenv()
 
     parser = argparse.ArgumentParser(description="Build ChromaDB index from catalog JSONs")
     parser.add_argument(
@@ -24,7 +21,7 @@ def main():
     )
     args = parser.parse_args()
 
-    target_dir = (settings.sample_data_dir if args.sample else settings.data_processed_dir)
+    target_dir = (settings.data_samples_dir if args.sample else settings.data_processed_dir)
     count = index_directory(target_dir)
     collection = get_chroma_collection()
 

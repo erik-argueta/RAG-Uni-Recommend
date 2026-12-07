@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from dotenv import load_dotenv
 
-ROOT_DIR = Path(__file__).resolve().parents(2)
+ROOT_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_NRP_BASE_URL = "https://ellm.nrp-nautilus.io/v1"
 
 #override = True ensures .env file takes precedence over any blank shell var
