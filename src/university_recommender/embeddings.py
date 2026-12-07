@@ -65,7 +65,7 @@ def _extract_chunk_fields(
     else:
         chunk_id = getattr(chunk, "chunk_id", None) or getattr(chunk, "id")
         text = chunk.text
-        raw_meta = chunk.meatadata or {}
+        raw_meta = chunk.metadata or {}
 
     clean_meta = {
         k: (", ".join(map(str, v)) if isinstance(v, list) else v)
