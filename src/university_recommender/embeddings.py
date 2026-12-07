@@ -104,6 +104,6 @@ def upsert_chunks(
     return len(chunks)
 
 def index_directory(data_dir: Path | None = None) -> int:
-    source_dir = data_dir or settings.data_raw_dir
+    source_dir = data_dir or settings.data_processed_dir
     chunks = load_and_process_directory(source_dir)
     return upsert_chunks(chunks)
