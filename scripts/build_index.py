@@ -12,7 +12,8 @@ from university_recommender.config import settings
 from university_recommender.embeddings import get_chroma_collection, index_directory
 
 def main():
-    parser = argparse.ArgumenParser(description="Build ChromaDB index from catalog JSONs")
+
+    parser = argparse.ArgumentParser(description="Build ChromaDB index from catalog JSONs")
     parser.add_argument(
         "--sample",
         action="store_true",
@@ -20,7 +21,7 @@ def main():
     )
     args = parser.parse_args()
 
-    target_dir = settings.sample_data_dir if args.sample else settings.processed_data_dir
+    target_dir = (settings.data_samples_dir if args.sample else settings.data_processed_dir)
     count = index_directory(target_dir)
     collection = get_chroma_collection()
 
