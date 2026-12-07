@@ -33,7 +33,7 @@ def get_chroma_collection(
 def embed_texts(
         texts: list[str],
         client: OpenAI | None = None,
-        batch_size: int = 32,
+        batch_size: int = 8,
 ) -> list[list[float]]:
     if not texts:
         return[]
@@ -42,7 +42,10 @@ def embed_texts(
     all_embeddings: list[list[float]] = []
 
     for start in range(0, len(texts), batch_size):
-        batch = texts[start : start + batch_size]
+        batch = [
+            (t.strip()[:6000] if t and t.strip() else "empty")
+        ]
+        
         response = openai_client.embeddings.create(
             model=settings.embeddings_model,
             input=batch,
