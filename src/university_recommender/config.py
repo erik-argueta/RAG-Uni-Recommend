@@ -11,9 +11,9 @@ load_dotenv(ROOT_DIR / ".env", override=True)
 
 def get_nrp_api_key() -> str:
     return (
-        os.getenv("NRP_API_KEY")
+        os.getenv("NRP_KEY")
         or os.getenv("apikey")
-        or os.getenv("APIKEY")
+        or os.getenv("OPENAI_API_KEY")
         or ""
     ).strip()
 
