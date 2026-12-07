@@ -17,7 +17,7 @@ def get_nrp_base_url() -> str:
 @dataclass(frozen=True)
 
 class Settings:
-    nrp_api_key: str = field(default_factory=lambda: os.getenv("NRP_API_KEY", "").strip(), repr=False)
+    nrp_api_key: str = field(default_factory=lambda: os.getenv("NRP_API_KEY" or os.getenv("apikey") or os.getenv("APIKEY") or "").strip(), repr=False)
     nrp_base_url: str = field(default_factory=get_nrp_base_url)
     llm_model: str = os.getenv("NRP_LLM_MODEL", "gpt-oss")
     embeddings_model: str = os.getenv("NRP_EMBEDDING_MODEL", "embed-mistral")
