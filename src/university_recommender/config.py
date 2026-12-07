@@ -9,15 +9,29 @@ DEFAULT_NRP_BASE_URL = "https://ellm.nrp-nautilus.io/v1"
 #override = True ensures .env file takes precedence over any blank shell var
 load_dotenv(ROOT_DIR / ".env", override=True)
 
-
+def get_nrp_api_key() -> str:
+    return (
+        os.getenv("NRP_API_KEY")
+        or os.getenv("apikey")
+        or os.getenv("APIKEY")
+        or ""
+    ).strip()
 
 def get_nrp_base_url() -> str:
-    return os.getenv("NRP_BASE_URL", "").strip().rstrip("/") or DEFAULT_NRP_BASE_URL
+    raw_url =  os.getenv("NRP_BASE_URL", "").strip().rstrip("/")
+    if not raw_url:
+        return DEFAULT_NRP_BASE_URL
+
+    #strip endpoint suffixes if copied from a VSCode model config
+    for suffix in ("/chat/completions", "/embeddings", "/models"):
+        if raw_url.endswith(suffix):
+            raw_url = raw_url[: -len(suffix)]
+    return raw_url
 
 @dataclass(frozen=True)
 
 class Settings:
-    nrp_api_key: str = field(default_factory=lambda: os.getenv("NRP_API_KEY" or os.getenv("apikey") or os.getenv("APIKEY") or "").strip(), repr=False)
+    nrp_api_key: str = field(default_factory=get_nrp_api_key, repr=False)
     nrp_base_url: str = field(default_factory=get_nrp_base_url)
     llm_model: str = os.getenv("NRP_LLM_MODEL", "gpt-oss")
     embeddings_model: str = os.getenv("NRP_EMBEDDING_MODEL", "embed-mistral")
