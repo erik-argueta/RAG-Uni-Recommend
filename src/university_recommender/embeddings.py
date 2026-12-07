@@ -44,8 +44,9 @@ def embed_texts(
     for start in range(0, len(texts), batch_size):
         batch = [
             (t.strip()[:6000] if t and t.strip() else "empty")
+            for t in texts[start : start + batch_size]
         ]
-        
+
         response = openai_client.embeddings.create(
             model=settings.embeddings_model,
             input=batch,
@@ -63,15 +64,21 @@ def _extract_chunk_fields(
 
     if isinstance(chunk, dict):
         chunk_id = chunk.get("chunk_id") or chunk.get("id")
-        text = chunk["text"]
+        raw_text = chunk["text"]
         raw_meta = chunk.get("meatadata", {})
     else:
         chunk_id = getattr(chunk, "chunk_id", None) or getattr(chunk, "id")
-        text = chunk.text
+        raw_text = chunk.text
         raw_meta = chunk.metadata or {}
 
+
+    if isinstance(raw_text, (set, list, tuple)):
+        text = " ".join(str(x) for x in raw_text)
+    else:
+        text = str(raw_text) if raw_text is not None else ""
+
     clean_meta = {
-        k: (", ".join(map(str, v)) if isinstance(v, list) else v)
+        k: (", ".join(map(str, v)) if isinstance(v, (list, set, tuple)) else v)
         for k, v in raw_meta.items()
         if v is not None
     }
