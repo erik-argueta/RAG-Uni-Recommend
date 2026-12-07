@@ -34,7 +34,7 @@ class Settings:
     nrp_api_key: str = field(default_factory=get_nrp_api_key, repr=False)
     nrp_base_url: str = field(default_factory=get_nrp_base_url)
     llm_model: str = os.getenv("NRP_LLM_MODEL", "gpt-oss")
-    embeddings_model: str = os.getenv("NRP_EMBEDDING_MODEL", "gpt-oss")
+    embeddings_model: str = os.getenv("NRP_EMBEDDING_MODEL", "qwen3-embedding")
 
     data_raw_dir: Path = ROOT_DIR / "data" / "raw"
     data_processed_dir: Path = ROOT_DIR / "data" / "processed"
