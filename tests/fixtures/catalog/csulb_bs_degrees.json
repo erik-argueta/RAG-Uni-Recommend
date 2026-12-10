@@ -1,0 +1,15 @@
+[
+  {
+    "id": "csu-long-beach-bs-computer-science-2026-2027",
+    "record_type": "degree_program",
+    "university": "CSU Long Beach",
+    "major": "Computer Science",
+    "degree": "B.S.",
+    "catalog_year": "2026-2027",
+    "total_units": null,
+    "concentrations": [],
+    "core_courses": [],
+    "source_url": "local_html_catalog",
+    "elective_courses": ["CECS 457 Applied Machine Learning"]
+  }
+]

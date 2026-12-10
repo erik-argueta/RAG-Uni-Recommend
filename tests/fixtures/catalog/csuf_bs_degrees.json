@@ -1,0 +1,15 @@
+[
+  {
+    "id": "csu-fullerton-bs-computer-science-2026-2027",
+    "record_type": "degree_program",
+    "university": "CSU Fullerton",
+    "major": "Computer Science",
+    "degree": "B.S.",
+    "catalog_year": "2026-2027",
+    "total_units": 120,
+    "concentrations": [],
+    "core_courses": [],
+    "source_url": "local_html_catalog",
+    "elective_courses": ["CPSC 481 Artificial Intelligence"]
+  }
+]
