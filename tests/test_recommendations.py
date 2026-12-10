@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from university_recommender.recommendations import (
+    CatalogHit,
     FixtureRetriever,
     InvalidModelResponse,
     NRPClient,
@@ -14,7 +15,7 @@ from university_recommender.recommendations import (
 )
 
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "raw"
+DATA_DIR = Path(__file__).resolve().parent / "fixtures" / "catalog"
 PREFERENCES = StudentPreferences(
     interests=("Artificial intelligence", "Machine learning"),
     academic_goals=("Prepare for applied AI work",),
@@ -23,10 +24,10 @@ PREFERENCES = StudentPreferences(
 )
 
 EXAMPLE_FINDINGS = [
-    {"text": "CSUF lists CPSC 481 Artificial Intelligence and reports 120 units.", "evidence_ids": ["E1"]},
+    {"text": "CSUF lists CPSC 481 Artificial Intelligence.", "evidence_ids": ["E1"]},
     {"text": "CSULB lists CECS 457 Applied Machine Learning.", "evidence_ids": ["E2"]},
 ]
-EXAMPLE_LIMITATION = "The CSULB record does not list a total, so a credit-load comparison is unavailable."
+EXAMPLE_LIMITATION = "The excerpts do not establish which courses are required."
 
 
 class FakeLLM:
@@ -58,6 +59,31 @@ class RecommendationTests(unittest.TestCase):
         )
         self.assertEqual(queries, build_queries(preferences))
 
+    def test_recommendation_sends_evidence_guardrails_to_the_model(self):
+        llm = FakeLLM()
+        with patch.object(llm, "complete", wraps=llm.complete) as complete:
+            recommend(PREFERENCES, self.retriever, llm)
+
+        complete.assert_called_once()
+        prompt = " ".join(complete.call_args.kwargs["system"].split())
+        for instruction in (
+            "listed in the retrieved catalog record",
+            "without classifying them as core, elective, required, or optional",
+            "Do not infer current availability, course difficulty, or detailed content from titles alone",
+            "End the findings with a short, qualified recommendation tied to the student's interests and the retrieved evidence",
+            "If the evidence supports a distinction, explain which university to investigate first and why",
+            "acknowledge the alternative's relevant strengths",
+            "do not invent information to force a recommendation",
+            "available excerpts do not establish which program is objectively better",
+            "Do not count examples to claim that one program has more AI/ML courses than another",
+            "A named concentration does not establish its requirements",
+            "does not establish whether one exists; do not infer its absence",
+            "Explain what the excerpts cannot establish in the limitations",
+            "Cite the supplied evidence ID or IDs that support each finding, including the recommendation",
+        ):
+            with self.subTest(instruction=instruction):
+                self.assertIn(instruction, prompt)
+
     def test_retrieves_both_campuses_and_renders_local_citations(self):
         llm = FakeLLM(limitations=EXAMPLE_LIMITATION)
         with patch.object(self.retriever, "search", wraps=self.retriever.search) as search:
@@ -66,8 +92,8 @@ class RecommendationTests(unittest.TestCase):
         self.assertEqual(tuple(call.args[0] for call in search.call_args_list), build_queries(PREFERENCES))
         excerpts = llm.calls[0]["evidence"]
         self.assertEqual([item["university"] for item in excerpts], ["CSU Fullerton", "CSU Long Beach"])
-        self.assertEqual(json.loads(excerpts[0]["catalog_excerpt"])["total_units"], 120)
-        self.assertIsNone(json.loads(excerpts[1]["catalog_excerpt"])["total_units"])
+        for excerpt in excerpts:
+            self.assertNotIn("total_units", json.loads(excerpt["catalog_excerpt"]))
         self.assertEqual(result.findings[0].citations[0].chunk_id, "csu-fullerton-bs-computer-science-2026-2027")
         self.assertEqual(result.findings[1].citations[0].chunk_id, "csu-long-beach-bs-computer-science-2026-2027")
         rendered = result.render()
@@ -75,6 +101,41 @@ class RecommendationTests(unittest.TestCase):
         self.assertIn("Local catalog record", rendered)
         self.assertIn(EXAMPLE_LIMITATION, rendered)
         self.assertNotIn("https://", rendered)
+
+    def test_chroma_context_omits_totals_without_changing_evidence_or_citations(self):
+        hits = {}
+        for campus, total, course in (
+            ("CSU Fullerton", 121, "CPSC 481 Artificial Intelligence"),
+            ("CSU Long Beach", 120, "CECS 457 Applied Machine Learning"),
+        ):
+            hits[campus] = CatalogHit(
+                chunk_id=f"{campus}-cs",
+                text=f"Catalog Year: 2026-2027 | Total Units: {total}\nElective Courses: {course}",
+                metadata={
+                    "university": campus,
+                    "major": "Computer Science",
+                    "catalog_year": "2026-2027",
+                    "source_url": "https://example.edu/catalog",
+                    "total_units": total,
+                },
+            )
+        llm = FakeLLM()
+        with patch.object(self.retriever, "search", side_effect=lambda query: [hits[query.university]]):
+            result = recommend(PREFERENCES, self.retriever, llm)
+
+        evidence = llm.calls[0]["evidence"]
+        self.assertEqual(len(evidence), 2)
+        for item, finding in zip(evidence, result.findings):
+            hit = hits[item["university"]]
+            total = hit.metadata["total_units"]
+            self.assertNotIn(str(total), json.dumps(item))
+            self.assertEqual(
+                item["catalog_excerpt"],
+                hit.text.replace(f" | Total Units: {total}", ""),
+            )
+            self.assertIn(f"Total Units: {total}", hit.text)
+            self.assertEqual(finding.citations[0].chunk_id, hit.chunk_id)
+            self.assertEqual(finding.citations[0].source_url, hit.metadata["source_url"])
 
     def test_unknown_citation_is_rejected(self):
         llm = FakeLLM([{"text": "Unsupported claim.", "evidence_ids": ["E9"]}])
