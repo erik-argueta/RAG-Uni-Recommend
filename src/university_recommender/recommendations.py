@@ -10,7 +10,9 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from university_recommender.config import get_nrp_base_url
+from university_recommender.config import get_nrp_api_key, get_nrp_base_url
+from university_recommender.retrieval import retrieve_for_comparison
+
 
 NRP_MODEL = "gpt-oss"
 
@@ -173,11 +175,47 @@ class FixtureRetriever:
         return tuple(self._hits.get(query.university, ()))
 
 
+class ChromaCatalogRetriever:
+    # Retrieve ranked courses and degree programs from ChromaDB with metadata
+    
+    def __init__(
+            self,
+            courses_per_school: int = 4,
+            include_degree_programs: bool = True,
+    ):
+        self.courses_per_school = courses_per_school
+        self.include_degree_programs = include_degree_programs
+
+    def search(self, query: SearchQuery) -> Sequence[CatalogHit]:
+        chunks = retrieve_for_comparison(
+            query=query.text,
+            universities=[query.university],
+            courses_per_school=self.courses_per_school,
+            include_degree_programs=self.include_degree_programs,
+        )
+        hits: list[CatalogHit] = []
+        for chunk in chunks:
+            meta = dict(chunk.metadata)
+            #normalize cmapus name so recommend() university filter matches cleanly
+            raw_uni = str(meta.get("university", ""))
+            if raw_uni:
+                meta["university"] = CAMPUS_ALIASES.get(raw_uni.casefold(), raw_uni)
+
+            hits.append(
+                CatalogHit(
+                    chunk_id=chunk.chunk_id,
+                    text=chunk.text,
+                    metadata=meta,
+                )
+            )
+        return tuple(hits)
+
+
 class NRPClient:
     """Use the NRP OpenAI-compatible chat completions endpoint."""
 
     def complete(self, *, system: str, user: str) -> str:
-        api_key = os.environ.get("NRP_API_KEY", "").strip()
+        api_key = get_nrp_api_key
         if not api_key:
             raise RuntimeError("Set NRP_API_KEY before calling NRP.")
 
