@@ -31,6 +31,7 @@ def get_chroma_collection(
     )
 
 def embed_texts(
+        # prepares the text by cleaning it and grouping it (8 chunks at a time)
         texts: list[str],
         client: OpenAI | None = None,
         batch_size: int = 8,
@@ -47,12 +48,13 @@ def embed_texts(
             for t in texts[start : start + batch_size]
         ]
 
+        # sends cleaned chunks to nrp model
         response = openai_client.embeddings.create(
             model=settings.embeddings_model,
             input=batch,
         )
         #sort by index to ensure the order of embeddings matches the order of input texts
-        sorted_data = sorted(response.data, key=lambda item: item.index)
+        sorted_data = sorted(response.data, key=lambda item: item.index) 
         all_embeddings.extend([item.embedding for item in sorted_data])
 
     return all_embeddings
@@ -96,6 +98,7 @@ def upsert_chunks(
     target_collection = collection or get_chroma_collection()
     openai_client = client or get_openai_client()
 
+    #saves four linked pieces of data for every chunk 
     for start in range(0, len(chunks), batch_size):
         batch = chunks[start : start + batch_size]
         extracted = [_extract_chunk_fields(c) for c in batch]
