@@ -36,8 +36,8 @@ class Settings:
     llm_model: str = os.getenv("NRP_LLM_MODEL", "gpt-oss")
     embeddings_model: str = os.getenv("NRP_EMBEDDING_MODEL", "qwen3-embedding")
 
-    data_raw_dir: Path = ROOT_DIR / "data" / "raw" / "degree_programs.json"
-    data_processed_dir: Path = ROOT_DIR / "data" / "processed" / "catalog_records.json"
+    data_raw_dir: Path = ROOT_DIR / "data" / "raw"
+    data_processed_dir: Path = ROOT_DIR / "data" / "processed"
     data_samples_dir: Path = ROOT_DIR / "data" / "sample"
     chroma_dir: Path = ROOT_DIR / "chroma"
     chroma_collection_name: str = os.getenv("CHROMA_COLLECTION_NAME", "university_catalogs")
