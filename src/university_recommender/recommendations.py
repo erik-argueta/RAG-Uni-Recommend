@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 
 from university_recommender.config import get_nrp_api_key, get_nrp_base_url
 from university_recommender.retrieval import retrieve_for_comparison
-
+from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
 
 NRP_MODEL = "gpt-oss"
 
@@ -239,7 +239,7 @@ class NRPClient:
     """Use the NRP OpenAI-compatible chat completions endpoint."""
 
     def complete(self, *, system: str, user: str) -> str:
-        api_key = get_nrp_api_key
+        api_key = get_nrp_api_key()
         if not api_key:
             raise RuntimeError("Set NRP_API_KEY before calling NRP.")
 
