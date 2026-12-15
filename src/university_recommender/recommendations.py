@@ -159,24 +159,39 @@ class FixtureRetriever:
     """Search the two Computer Science records checked into data/raw."""
 
     def __init__(self, data_dir: Path):
-        self._hits = {}
+        self._hits : dict[str, list[CatalogHit]] = {}
         for name in (["degree_programs.json"]):
-            records = json.loads((data_dir / name).read_text(encoding="utf-8"))
+            file_path = data_dir / name
+            if not file_path.exists():
+                continue
+
+            records = json.loads(file_path.read_text(encoding="utf-8"))
             for record in records:
-                if record["record_type"] != "degree_program" or record["major"] != "Computer Science":
+                if record.get("record_type") != "degree_program" or "computer science" not in str(str(record.get("major", "")).casefold()):
                     continue
+
+                raw_uni = str(record.get("university", "")).strip()
+                canonical_uni = CAMPUS_ALIASES.get(raw_uni.casefold(), raw_uni)
                 # Pass catalog values through unchanged, including unknown unit totals.
                 excerpt_fields = (
                     "university", "major", "degree", "catalog_year", "total_units",
                     "concentrations", "core_courses", "elective_courses",
                 )
-                metadata_fields = ("university", "major", "catalog_year", "record_type", "source_url")
+                metadata_fields = (
+                    "university", "major", "catalog_year", "record_type", "source_url",
+                )
+                metadata = {key: record.get(key) for key in metadata_fields}
+                metadata["university"] = canonical_uni
+
                 hit = CatalogHit(
                     chunk_id=record["id"],
-                    text=json.dumps({key: record[key] for key in excerpt_fields}, ensure_ascii=False),
-                    metadata={key: record[key] for key in metadata_fields},
+                    text=json.dumps(
+                        {key: record.get(key) for key in excerpt_fields},
+                        ensure_ascii=False,
+                    ),
+                    metadata=metadata,
                 )
-                self._hits.setdefault(record["university"], []).append(hit)
+                self._hits.setdefault(canonical_uni, []).append(hit)
 
     def search(self, query: SearchQuery) -> Sequence[CatalogHit]:
         if query.major.casefold() != "computer science":
