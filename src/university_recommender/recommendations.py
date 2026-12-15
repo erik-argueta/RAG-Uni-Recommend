@@ -151,7 +151,7 @@ class FixtureRetriever:
 
     def __init__(self, data_dir: Path):
         self._hits = {}
-        for name in ("catalog_records.json"):
+        for name in ("degree_programs.json"):
             records = json.loads((data_dir / name).read_text(encoding="utf-8"))
             for record in records:
                 if record["record_type"] != "degree_program" or record["major"] != "Computer Science":
