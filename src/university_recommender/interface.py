@@ -53,7 +53,7 @@ def main() -> None:
 
             use_fixture = st.checkbox(
                 "Use offline sameple fixtures (data/raw) instead of ChromaDB",
-                value=False,
+                value=True,
             )
 
             submitted = st.form_submit_button("Compare Programs", type="primary")
