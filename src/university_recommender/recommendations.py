@@ -244,48 +244,35 @@ class NRPClient:
             raise RuntimeError("Set NRP_API_KEY before calling NRP.")
 
         base_url = get_nrp_base_url()
-        try:
-            endpoint = urlsplit(base_url)
-            if (
-                endpoint.scheme != "https" or not endpoint.hostname or endpoint.username is not None
-                or endpoint.query or endpoint.fragment
-            ):
-                raise ValueError
-        except ValueError:
-            raise RuntimeError("NRP_BASE_URL must be an HTTPS URL without credentials, a query, or a fragment.") from None
+        if not base_url.endswith("/v1"):
+            base_url = f"{base_url.strip('/')}/v1"
 
-        payload = {
-            "model": NRP_MODEL,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-        }
-        request = Request(
-            f"{base_url}/chat/completions",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
+        client = OpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            timeout=120.0,
         )
-        request.add_unredirected_header("Authorization", f"Bearer {api_key}")
-        try:
-            with urlopen(request, timeout=60) as response:
-                data = json.load(response)
-        except HTTPError as exc:
-            raise RuntimeError(f"NRP request failed with HTTP {exc.code}.") from None
-        except (URLError, TimeoutError):
-            raise RuntimeError("Could not reach the NRP chat endpoint.") from None
-        except ValueError:
-            raise InvalidModelResponse("NRP returned an invalid JSON response.") from None
 
         try:
-            content = data["choices"][0]["message"]["content"]
-        except (KeyError, IndexError, TypeError):
-            raise InvalidModelResponse("NRP returned no chat completion content.") from None
+            response = client.chat.completions.create(
+                model=NRP_MODEL,
+                messages=[
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+            )
+        except APITimeoutError:
+            raise RuntimeError("NRP chat request timed out after 120 seconds.") from None
+        except APIConnectionError:
+            raise RuntimeError(f"Could not connect to NRP endpoint ({base_url}): {exc}") from None
+        except APIStatusError:
+            raise RuntimeError(f"NRP request failed with HTTP {exc.status_code}.") from None
+
+        content = response.choices[0].message.content if response.choices else None
+
         if not isinstance(content, str) or not content.strip():
             raise InvalidModelResponse("NRP returned no chat completion content.")
         return content
-
 
 def _citation(evidence_id: str, hit: CatalogHit) -> Citation:
     metadata = hit.metadata
