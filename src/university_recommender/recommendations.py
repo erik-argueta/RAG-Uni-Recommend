@@ -263,9 +263,9 @@ class NRPClient:
             )
         except APITimeoutError:
             raise RuntimeError("NRP chat request timed out after 120 seconds.") from None
-        except APIConnectionError:
+        except APIConnectionError as exc:
             raise RuntimeError(f"Could not connect to NRP endpoint ({base_url}): {exc}") from None
-        except APIStatusError:
+        except APIStatusError as exc:
             raise RuntimeError(f"NRP request failed with HTTP {exc.status_code}.") from None
 
         content = response.choices[0].message.content if response.choices else None
