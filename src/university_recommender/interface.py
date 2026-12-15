@@ -27,12 +27,12 @@ def main() -> None:
         major = st.text_input(
             "Preferred Major",
             value="Computer Science",
-            placeholder="e.g., Computer Science",,
+            placeholder="e.g., Computer Science",
         )
 
         universities = st.multiselect(
             "Universities to Compare",
-            options["CSU Fullerton", "Cal Poly Pomona"],
+            options=["CSU Fullerton", "Cal Poly Pomona"],
             default=["CSU Fullerton", "Cal Poly Pomona"],
         )
 
@@ -68,7 +68,7 @@ def main() -> None:
 
             preferences = StudentPreferences(
                 interests=_split_csv(interest_raw),
-                academic_goals=_split_csv(goals_raw)
+                academic_goals=_split_csv(goals_raw),
                 preferred_major=major.strip(),
                 universities=tuple(universities),
             )
