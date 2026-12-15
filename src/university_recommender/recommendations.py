@@ -20,9 +20,14 @@ CAMPUS_ALIASES = {
     "csuf": "CSU Fullerton",
     "csu fullerton": "CSU Fullerton",
     "california state university, fullerton": "CSU Fullerton",
+    "California State University, Fullerton" : "CSU Fullerton",
     "csulb": "CSU Long Beach",
     "csu long beach": "CSU Long Beach",
     "california state university, long beach": "CSU Long Beach",
+    "cal poly pomona" : "Cal Poly Pomona",
+    "cpp" : "Cal Poly Pomona",
+    "california state polytechnic university, pomona" : "Cal Poly Pomona",
+    "California State Polytechnic University, Pomona" : "Cal Poly Pomona"
 }
 
 SYSTEM_PROMPT = """Compare university programs using only the supplied catalog excerpts.
