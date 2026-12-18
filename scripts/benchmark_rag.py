@@ -1,4 +1,6 @@
 """Benchmark latency, retrieval coverage, and citation grounding for the RAG pipeline."""
+# run in terminal with:
+# uv run python scripts/benchmark_rag.py
 
 import statistics
 import time
