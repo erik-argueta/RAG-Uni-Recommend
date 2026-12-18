@@ -10,7 +10,9 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from university_recommender.config import get_nrp_base_url
+from university_recommender.config import get_nrp_api_key, get_nrp_base_url
+from university_recommender.retrieval import retrieve_for_comparison
+from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
 
 NRP_MODEL = "gpt-oss"
 
@@ -18,9 +20,18 @@ CAMPUS_ALIASES = {
     "csuf": "CSU Fullerton",
     "csu fullerton": "CSU Fullerton",
     "california state university, fullerton": "CSU Fullerton",
+    "California State University, Fullerton" : "CSU Fullerton",
+    "california state university fullerton": "CSU Fullerton",
+    "California State University Fullerton" : "CSU Fullerton",
     "csulb": "CSU Long Beach",
     "csu long beach": "CSU Long Beach",
     "california state university, long beach": "CSU Long Beach",
+    "cal poly pomona" : "Cal Poly Pomona",
+    "cpp" : "Cal Poly Pomona",
+    "california state polytechnic university, pomona" : "Cal Poly Pomona",
+    "California State Polytechnic University, Pomona" : "Cal Poly Pomona",
+    "california state polytechnic university pomona" : "Cal Poly Pomona",
+    "California State Polytechnic University Pomona" : "Cal Poly Pomona",
 }
 
 SYSTEM_PROMPT = """Compare university programs using only the supplied catalog excerpts.
@@ -148,24 +159,39 @@ class FixtureRetriever:
     """Search the two Computer Science records checked into data/raw."""
 
     def __init__(self, data_dir: Path):
-        self._hits = {}
-        for name in ("csuf_bs_degrees.json", "csulb_bs_degrees.json"):
-            records = json.loads((data_dir / name).read_text(encoding="utf-8"))
+        self._hits : dict[str, list[CatalogHit]] = {}
+        for name in (["degree_programs.json"]):
+            file_path = data_dir / name
+            if not file_path.exists():
+                continue
+
+            records = json.loads(file_path.read_text(encoding="utf-8"))
             for record in records:
-                if record["record_type"] != "degree_program" or record["major"] != "Computer Science":
+                if record.get("record_type") != "degree_program" or "computer science" not in str(str(record.get("major", "")).casefold()):
                     continue
+
+                raw_uni = str(record.get("university", "")).strip()
+                canonical_uni = CAMPUS_ALIASES.get(raw_uni.casefold(), raw_uni)
                 # Pass catalog values through unchanged, including unknown unit totals.
                 excerpt_fields = (
                     "university", "major", "degree", "catalog_year", "total_units",
                     "concentrations", "core_courses", "elective_courses",
                 )
-                metadata_fields = ("university", "major", "catalog_year", "record_type", "source_url")
+                metadata_fields = (
+                    "university", "major", "catalog_year", "record_type", "source_url",
+                )
+                metadata = {key: record.get(key) for key in metadata_fields}
+                metadata["university"] = canonical_uni
+
                 hit = CatalogHit(
                     chunk_id=record["id"],
-                    text=json.dumps({key: record[key] for key in excerpt_fields}, ensure_ascii=False),
-                    metadata={key: record[key] for key in metadata_fields},
+                    text=json.dumps(
+                        {key: record.get(key) for key in excerpt_fields},
+                        ensure_ascii=False,
+                    ),
+                    metadata=metadata,
                 )
-                self._hits.setdefault(record["university"], []).append(hit)
+                self._hits.setdefault(canonical_uni, []).append(hit)
 
     def search(self, query: SearchQuery) -> Sequence[CatalogHit]:
         if query.major.casefold() != "computer science":
@@ -173,57 +199,80 @@ class FixtureRetriever:
         return tuple(self._hits.get(query.university, ()))
 
 
+class ChromaCatalogRetriever:
+    # Retrieve ranked courses and degree programs from ChromaDB with metadata
+    
+    def __init__(
+            self,
+            courses_per_school: int = 4,
+            include_degree_programs: bool = True,
+    ):
+        self.courses_per_school = courses_per_school
+        self.include_degree_programs = include_degree_programs
+
+    def search(self, query: SearchQuery) -> Sequence[CatalogHit]:
+        chunks = retrieve_for_comparison(
+            query=query.text,
+            universities=[query.university],
+            courses_per_school=self.courses_per_school,
+            include_degree_programs=self.include_degree_programs,
+        )
+        hits: list[CatalogHit] = []
+        for chunk in chunks:
+            meta = dict(chunk.metadata)
+            #normalize cmapus name so recommend() university filter matches cleanly
+            raw_uni = str(meta.get("university", ""))
+            if raw_uni:
+                meta["university"] = CAMPUS_ALIASES.get(raw_uni.casefold(), raw_uni)
+
+            hits.append(
+                CatalogHit(
+                    chunk_id=chunk.chunk_id,
+                    text=chunk.text,
+                    metadata=meta,
+                )
+            )
+        return tuple(hits)
+
+
 class NRPClient:
     """Use the NRP OpenAI-compatible chat completions endpoint."""
 
     def complete(self, *, system: str, user: str) -> str:
-        api_key = os.environ.get("NRP_API_KEY", "").strip()
+        api_key = get_nrp_api_key()
         if not api_key:
             raise RuntimeError("Set NRP_API_KEY before calling NRP.")
 
         base_url = get_nrp_base_url()
-        try:
-            endpoint = urlsplit(base_url)
-            if (
-                endpoint.scheme != "https" or not endpoint.hostname or endpoint.username is not None
-                or endpoint.query or endpoint.fragment
-            ):
-                raise ValueError
-        except ValueError:
-            raise RuntimeError("NRP_BASE_URL must be an HTTPS URL without credentials, a query, or a fragment.") from None
+        if not base_url.endswith("/v1"):
+            base_url = f"{base_url.strip('/')}/v1"
 
-        payload = {
-            "model": NRP_MODEL,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-        }
-        request = Request(
-            f"{base_url}/chat/completions",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
+        client = OpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            timeout=120.0,
         )
-        request.add_unredirected_header("Authorization", f"Bearer {api_key}")
-        try:
-            with urlopen(request, timeout=60) as response:
-                data = json.load(response)
-        except HTTPError as exc:
-            raise RuntimeError(f"NRP request failed with HTTP {exc.code}.") from None
-        except (URLError, TimeoutError):
-            raise RuntimeError("Could not reach the NRP chat endpoint.") from None
-        except ValueError:
-            raise InvalidModelResponse("NRP returned an invalid JSON response.") from None
 
         try:
-            content = data["choices"][0]["message"]["content"]
-        except (KeyError, IndexError, TypeError):
-            raise InvalidModelResponse("NRP returned no chat completion content.") from None
+            response = client.chat.completions.create(
+                model=NRP_MODEL,
+                messages=[
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+            )
+        except APITimeoutError:
+            raise RuntimeError("NRP chat request timed out after 120 seconds.") from None
+        except APIConnectionError as exc:
+            raise RuntimeError(f"Could not connect to NRP endpoint ({base_url}): {exc}") from None
+        except APIStatusError as exc:
+            raise RuntimeError(f"NRP request failed with HTTP {exc.status_code}.") from None
+
+        content = response.choices[0].message.content if response.choices else None
+
         if not isinstance(content, str) or not content.strip():
             raise InvalidModelResponse("NRP returned no chat completion content.")
         return content
-
 
 def _citation(evidence_id: str, hit: CatalogHit) -> Citation:
     metadata = hit.metadata
